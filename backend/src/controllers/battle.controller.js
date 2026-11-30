@@ -61,7 +61,7 @@ async function createChallenge(req, res, next) {
         // caller, and must NEVER be added to GET /battle/{battleId}'s
         // response (which either participant can call) — see
         // battle.service.js resolveBattle's header comment.
-        host_authority_secret: battle.host_authority_secret,
+        host_authority_secret: battleService.hostSecretFor(battle),
         match_nonce: battle.match_nonce,
         rules_version: battle.rules_version,
       })

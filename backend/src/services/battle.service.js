@@ -279,7 +279,6 @@ async function createChallengeLocked(attackerId, defenderId, attacker, client) {
   // anyone but this same caller, and GET /battle/{battleId} must never
   // expose it to either participant afterward.
   const hostPlayerId = attackerId;
-  const hostAuthoritySecret = resultSignature.generateSecret();
   const matchNonce = resultSignature.generateNonce();
 
   const battle = await battleRepo.createBattle({
@@ -293,12 +292,23 @@ async function createChallengeLocked(attackerId, defenderId, attacker, client) {
     locationLng: attacker.last_lng,
     sessionExpiresAt,
     hostPlayerId,
-    hostAuthoritySecret,
+    // Not stored: derived from BATTLE_SECRET_KEY when needed (hostSecretFor).
+    hostAuthoritySecret: null,
     matchNonce,
     rulesVersion: env.COMBAT_RULES_VERSION,
   }, client);
 
   return battle;
+}
+
+/**
+ * The host signing secret of a battle. Battles created before the secret
+ * stopped being stored keep their stored value; new ones derive it from
+ * BATTLE_SECRET_KEY, battle_id and match_nonce.
+ */
+function hostSecretFor(battle) {
+  if (battle.host_authority_secret) return battle.host_authority_secret;
+  return resultSignature.deriveSecret(battle.battle_id, battle.match_nonce, env.BATTLE_SECRET_KEY);
 }
 
 /**
@@ -525,7 +535,7 @@ async function resolveBattle(battleId, callerId, { result, signature }) {
   // --- Signature verification: nothing below this point is trusted until
   // this passes. Verified against the secret issued ONLY to this
   // battle's host at challenge time (see createChallenge). ---
-  if (!resultSignature.verifySignature(result, signature, battle.host_authority_secret)) {
+  if (!resultSignature.verifySignature(result, signature, hostSecretFor(battle))) {
     throw new ApiError('INVALID_SIGNATURE', 'Result signature is missing, malformed, or does not match this battle.', 403);
   }
 
@@ -825,6 +835,7 @@ module.exports = {
   generatePhotonRoomName,
   createChallenge,
   getBattleById,
+  hostSecretFor,
   resolveSide,
   setReady,
   handleDisconnect,

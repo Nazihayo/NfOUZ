@@ -98,6 +98,12 @@ function baseBattleRow(overrides = {}) {
     session_started_at: new Date().toISOString(),
     accepted_at: new Date().toISOString(), // the defender accepted (migration 021)
     session_expires_at: new Date(Date.now() + 90000).toISOString(),
+    // Migration 014 columns, as RETURNING * gives them for a new battle
+    // (the host secret is no longer stored; it is derived).
+    host_player_id: ATTACKER.player_id,
+    host_authority_secret: null,
+    match_nonce: 'nonce-0001',
+    rules_version: '6.1.0',
     ...overrides,
   };
 }
@@ -160,6 +166,15 @@ describe('Battle routes (Sprint 5 — Photon Multiplayer Foundation)', () => {
       // A v4 UUID, confirming battle_id is generated up front (not left
       // to the column default) so the room name can be derived from it.
       expect(realBattleId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+
+      // The host signing secret is not written to the database (param 9 is
+      // host_authority_secret); the host gets the value derived from
+      // BATTLE_SECRET_KEY, battle_id and match_nonce.
+      expect(insertParams[8]).toBeNull();
+      const env = require('../src/config/env');
+      const { deriveSecret } = require('../src/utils/battleResultSignature');
+      expect(response.body.data.host_authority_secret)
+        .toBe(deriveSecret('0b000000-0000-4000-8000-000000000001', 'nonce-0001', env.BATTLE_SECRET_KEY));
     });
 
     it('rejects a self-challenge with INVALID_CHALLENGE before touching the database for battle checks', async () => {

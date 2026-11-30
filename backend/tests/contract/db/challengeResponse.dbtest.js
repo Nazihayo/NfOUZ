@@ -115,8 +115,12 @@ if (configError) {
       expect(accept.body.data).toMatchObject({ battle_id: attacker.battle_id, challenge_state: 'accepted', defender_id: ids.C });
       expect(accept.body.data.photon_room_name).toBe(attacker.photon_room_name);
       const stored = await row(attacker.battle_id);
+      // The host secret is not stored (2026-11-30); the attacker's challenge
+      // response carries the derived one.
+      expect(stored.host_authority_secret).toBeNull();
+      expect(attacker.host_authority_secret).toMatch(/^[0-9a-f]{64}$/);
       const text = JSON.stringify(accept.body);
-      expect(text).not.toContain(stored.host_authority_secret);
+      expect(text).not.toContain(attacker.host_authority_secret);
       expect(text).not.toContain(stored.match_nonce);
       expect(text).not.toMatch(/host_authority_secret|match_nonce/);
 
@@ -128,7 +132,7 @@ if (configError) {
       const get = await as('uid-c').get(`/battle/${attacker.battle_id}`);
       expect(get.body.data.photon_room_name).toBe(attacker.photon_room_name);
       expect(get.body.data.challenge_state).toBe('accepted');
-      expect(JSON.stringify(get.body)).not.toContain(stored.host_authority_secret);
+      expect(JSON.stringify(get.body)).not.toContain(attacker.host_authority_secret);
       expect((await as('uid-c').get('/battle/incoming')).body.data.challenges).toEqual([]);
     });
 

@@ -467,6 +467,38 @@ describe('POST /battle/{battleId}/resolve — Sprint 6 final security correction
     expect(db.withTransaction).not.toHaveBeenCalled();
   });
 
+  // 2026-11-30: new battles store no host secret; it is derived from
+  // BATTLE_SECRET_KEY, battle_id and match_nonce.
+  it('verifies a battle with no stored secret against the derived secret', async () => {
+    const env = require('../src/config/env');
+    const derived = resultSignature.deriveSecret('0b000000-0000-4000-8000-000000000001', MATCH_NONCE, env.BATTLE_SECRET_KEY);
+    db.query
+      .mockResolvedValueOnce({ rows: [ATTACKER] })
+      .mockResolvedValueOnce({ rows: [baseBattleRow({ host_authority_secret: null })] });
+    txClient.query.mockResolvedValueOnce({
+      rows: [{ ...baseBattleRow(), status: 'resolved', winner_id: null, loser_id: null, duration_seconds: 120 }],
+    });
+
+    const result = baseResult({ outcome: 'draw', attacker_final_health: 45, defender_final_health: 46, duration_seconds: 120 });
+    const response = await postResolve(app, result, sign(result, derived));
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.result).toBe('draw');
+  });
+
+  it('rejects a battle with no stored secret when signed with anything but the derived secret', async () => {
+    db.query
+      .mockResolvedValueOnce({ rows: [ATTACKER] })
+      .mockResolvedValueOnce({ rows: [baseBattleRow({ host_authority_secret: null })] });
+
+    const result = baseResult();
+    const response = await postResolve(app, result, sign(result, resultSignature.generateSecret()));
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('INVALID_SIGNATURE');
+    expect(db.withTransaction).not.toHaveBeenCalled();
+  });
+
   it('rejects a result signed with the wrong secret (INVALID_SIGNATURE)', async () => {
     db.query
       .mockResolvedValueOnce({ rows: [ATTACKER] })

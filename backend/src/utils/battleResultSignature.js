@@ -78,9 +78,26 @@ function generateSecret() {
   return crypto.randomBytes(32).toString('hex');
 }
 
+/**
+ * Per-battle signing secret derived from the server key, so it never has to
+ * be stored in the database: HMAC-SHA256(serverKey, battle_id | match_nonce),
+ * lowercase hex, the same 64-character format as generateSecret(). A database
+ * leak alone no longer lets anyone sign a result; the server key lives only
+ * in the environment (BATTLE_SECRET_KEY).
+ */
+function deriveSecret(battleId, matchNonce, serverKey) {
+  if (!battleId || !matchNonce || !serverKey) {
+    throw new Error('deriveSecret needs battleId, matchNonce and serverKey.');
+  }
+  return crypto
+    .createHmac('sha256', serverKey)
+    .update(`nfouz-battle-host-secret|v1|${battleId}|${matchNonce}`)
+    .digest('hex');
+}
+
 /** Generates a new random per-battle match nonce (hex string). */
 function generateNonce() {
   return crypto.randomBytes(16).toString('hex');
 }
 
-module.exports = { canonicalizeResult, signResult, verifySignature, generateSecret, generateNonce };
+module.exports = { canonicalizeResult, signResult, verifySignature, generateSecret, deriveSecret, generateNonce };

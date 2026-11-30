@@ -77,4 +77,27 @@ describe('battleResultSignature', () => {
     expect(secret1.length).toBeGreaterThanOrEqual(32);
     expect(nonce1.length).toBeGreaterThanOrEqual(16);
   });
+
+  describe('deriveSecret (2026-11-30: host secret no longer stored)', () => {
+    const KEY = 'k'.repeat(64);
+
+    it('is deterministic, 64 hex characters, and usable to sign and verify', () => {
+      const a = resultSignature.deriveSecret('battle-1', 'nonce-1', KEY);
+      expect(a).toMatch(/^[0-9a-f]{64}$/);
+      expect(resultSignature.deriveSecret('battle-1', 'nonce-1', KEY)).toBe(a);
+    });
+
+    it('differs per battle, per nonce and per server key', () => {
+      const a = resultSignature.deriveSecret('battle-1', 'nonce-1', KEY);
+      expect(resultSignature.deriveSecret('battle-2', 'nonce-1', KEY)).not.toBe(a);
+      expect(resultSignature.deriveSecret('battle-1', 'nonce-2', KEY)).not.toBe(a);
+      expect(resultSignature.deriveSecret('battle-1', 'nonce-1', 'x'.repeat(64))).not.toBe(a);
+    });
+
+    it('refuses to derive without a battle id, nonce or key', () => {
+      expect(() => resultSignature.deriveSecret('', 'n', KEY)).toThrow();
+      expect(() => resultSignature.deriveSecret('b', null, KEY)).toThrow();
+      expect(() => resultSignature.deriveSecret('b', 'n', '')).toThrow();
+    });
+  });
 });

@@ -93,6 +93,7 @@ describe('CORS', () => {
       CORS_ALLOWED_ORIGINS: undefined,
       DATABASE_URL: 'postgres://x@localhost/x',
       FIREBASE_PROJECT_ID: 'p',
+      BATTLE_SECRET_KEY: 'k'.repeat(32),
     });
     expect(env.CORS_ALLOWED_ORIGINS).toEqual([]);
   });

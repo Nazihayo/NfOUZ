@@ -15,6 +15,14 @@ function required(name, fallback) {
   return value;
 }
 
+function requiredMinLength(name, minLength) {
+  const value = required(name);
+  if (value.length < minLength) {
+    throw new Error(`Environment variable ${name} must be at least ${minLength} characters.`);
+  }
+  return value;
+}
+
 function optional(name, fallback) {
   return process.env[name] ?? fallback;
 }
@@ -125,6 +133,14 @@ const env = {
   // server process — see battle.service.js resolveBattle's doc comment.
   // These are anti-cheat/anomaly bounds, not new gameplay design values.
   COMBAT_RULES_VERSION: optional('COMBAT_RULES_VERSION', '6.1.0'),
+  // Server key the per-battle host signing secret is derived from
+  // (battleResultSignature.deriveSecret), so the secret is not stored in the
+  // database. Required in production (every instance needs the same one, at
+  // least 32 characters). Elsewhere a random key per process is used when
+  // unset: battles still open across a restart then cannot be resolved.
+  BATTLE_SECRET_KEY: NODE_ENV === 'production'
+    ? requiredMinLength('BATTLE_SECRET_KEY', 32)
+    : optional('BATTLE_SECRET_KEY', '') || require('crypto').randomBytes(32).toString('hex'),
   RESULT_MAX_AGE_SECONDS: toInt(process.env.RESULT_MAX_AGE_SECONDS, 120),
   RESULT_MAX_CLOCK_SKEW_SECONDS: toInt(process.env.RESULT_MAX_CLOCK_SKEW_SECONDS, 15),
   RESULT_MAX_DURATION_SECONDS: toInt(process.env.RESULT_MAX_DURATION_SECONDS, 130), // 90s Battle + 30s Overtime + buffer

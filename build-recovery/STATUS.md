@@ -199,3 +199,25 @@ Items 3-5 of the same review. Tests: `backend/tests/securityHardening.test.js`.
   production config smoke test in the cloud (ADC init, CORS `[]`, trust 0,
   half-set key rejected). Not yet run: a normal play session on the laptop to
   confirm no legitimate request reaches 300/min.
+
+## Backend security fix, item 6 (2026-11-30): host signing secret no longer stored; tests VERIFIED in the cloud
+
+- **Before:** each battle's HMAC host secret (`host_authority_secret`) was
+  stored in plain text in `battles`. Anyone who could read the database could
+  sign a result for a battle still in play.
+- **Now:** new battles store `NULL` there. The secret is
+  `HMAC-SHA256(BATTLE_SECRET_KEY, battle_id | match_nonce)`
+  (`battleResultSignature.deriveSecret`), same 64-hex format, returned to the
+  host in `POST /battle/challenge` exactly as before; the Unity client is
+  unchanged. Battles created before this keep their stored secret and still
+  verify. No migration.
+- **New setting `BATTLE_SECRET_KEY`:** required in production (at least 32
+  characters, the same on every instance). Unset on the laptop = a random key
+  per server start, so a battle still open across a server restart can no
+  longer be resolved (it expires as usual).
+- **Evidence:** `npm test` 37 suites / 516 tests passed (cloud). Tests: derived
+  secret in `battleResultSignature.test.js`, `battle.resolve.test.js` (null
+  stored secret: derived accepted, other rejected), `battle.test.js` (INSERT
+  writes NULL, response carries the derived secret).
+  `tests/contract/db/challengeResponse.dbtest.js` updated but BLOCKED here
+  (needs a database). Not yet run: a two-device battle reaching `resolve`.
