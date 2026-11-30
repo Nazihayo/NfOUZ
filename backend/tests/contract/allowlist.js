@@ -25,6 +25,16 @@ module.exports = {
       keys: ['created_at', 'updated_at', 'expires_at', 'accepted_at'],
       reason: 'request/accept/block return the friendship row; the client only needs player_id, friend_id and status, and shows no friendship timestamps.',
     },
+    {
+      dto: 'BattleSessionData',
+      keys: ['attacker_max_health', 'defender_max_health'],
+      reason: 'D11 + B1 server part (2026-11-30): both players\' stored max health for the battle. The Unity part (BattleManager uses it instead of the class table) waits until the laptop has compiled the earlier cloud batch (council v4 decision, section 7.1).',
+    },
+    {
+      dto: 'ChallengeAnswerData',
+      keys: ['attacker_max_health', 'defender_max_health'],
+      reason: 'Same as BattleSessionData: sent with the accept/decline answer so the defender has both values; the Unity part waits for the laptop.',
+    },
   ],
 
   /** DTO fields a given endpoint does not send (the client keeps the C# default). */

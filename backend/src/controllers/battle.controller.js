@@ -62,6 +62,10 @@ async function createChallenge(req, res, next) {
         // response (which either participant can call) — see
         // battle.service.js resolveBattle's header comment.
         host_authority_secret: battleService.hostSecretFor(battle),
+        // D11: both players' stored max health for this battle (null for a
+        // battle created before migration 023).
+        attacker_max_health: battle.attacker_max_health ?? null,
+        defender_max_health: battle.defender_max_health ?? null,
         match_nonce: battle.match_nonce,
         rules_version: battle.rules_version,
       })
@@ -109,6 +113,8 @@ async function getBattle(req, res, next) {
         // defender accepts (then joins Photon as Host) or declines.
         challenge_state: battleService.challengeState(battle),
         accepted_at: battle.accepted_at,
+        attacker_max_health: battle.attacker_max_health ?? null,
+        defender_max_health: battle.defender_max_health ?? null,
       })
     );
   } catch (err) {
@@ -230,6 +236,8 @@ function answeredChallengeResponse(battle) {
     challenge_state: battleService.challengeState(battle),
     photon_room_name: battle.photon_room_name,
     session_expires_at: battle.session_expires_at,
+    attacker_max_health: battle.attacker_max_health ?? null,
+    defender_max_health: battle.defender_max_health ?? null,
   };
 }
 

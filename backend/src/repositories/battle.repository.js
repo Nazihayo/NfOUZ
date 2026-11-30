@@ -53,13 +53,16 @@ async function createBattle({
   hostAuthoritySecret,
   matchNonce,
   rulesVersion,
+  attackerMaxHealth = null,
+  defenderMaxHealth = null,
 }, executor = db) {
   const result = await executor.query(
     `INSERT INTO battles
        (battle_id, attacker_id, defender_id, status, photon_room_name,
         location_lat, location_lng, session_started_at, session_expires_at,
-        host_player_id, host_authority_secret, match_nonce, rules_version)
-     VALUES ($1, $2, $3, 'in_progress', $4, $5, $6, now(), $7, $8, $9, $10, $11)
+        host_player_id, host_authority_secret, match_nonce, rules_version,
+        attacker_max_health, defender_max_health)
+     VALUES ($1, $2, $3, 'in_progress', $4, $5, $6, now(), $7, $8, $9, $10, $11, $12, $13)
      RETURNING *`,
     [
       battleId,
@@ -73,6 +76,8 @@ async function createBattle({
       hostAuthoritySecret,
       matchNonce,
       rulesVersion,
+      attackerMaxHealth,
+      defenderMaxHealth,
     ]
   );
   return result.rows[0];

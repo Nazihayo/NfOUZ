@@ -370,6 +370,43 @@ describe('POST /battle/{battleId}/resolve — Sprint 6 final security correction
     expect(txClient.query).toHaveBeenCalledTimes(1);
   });
 
+  // B1 (owner decision 3, 2026-11-26): final health is checked against each
+  // player's stored max health on the battle row, not only the general 160.
+  it('B1: holds a result pending_review when a final health exceeds that player\'s stored max health (below 160)', async () => {
+    const row = baseBattleRow({ attacker_max_health: 80, defender_max_health: 100 });
+    db.query
+      .mockResolvedValueOnce({ rows: [ATTACKER] })
+      .mockResolvedValueOnce({ rows: [row] });
+    txClient.query.mockResolvedValueOnce({
+      rows: [{ ...row, status: 'pending_review', winner_id: ATTACKER.player_id, loser_id: DEFENDER.player_id, duration_seconds: 42 }],
+    });
+
+    // A Scout (stored 80) claiming 100: under the old 160 threshold this was resolved.
+    const result = baseResult({ attacker_final_health: 100 });
+    const response = await postResolve(app, result, sign(result));
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.result).toBe('pending_review');
+    expect(response.body.data.winner_influence).toBeNull();
+    expect(txClient.query).toHaveBeenCalledTimes(1);
+  });
+
+  it('B1: a result within both stored max health values is not held', async () => {
+    const row = baseBattleRow({ attacker_max_health: 80, defender_max_health: 100 });
+    db.query
+      .mockResolvedValueOnce({ rows: [ATTACKER] })
+      .mockResolvedValueOnce({ rows: [row] });
+    txClient.query.mockResolvedValueOnce({
+      rows: [{ ...row, status: 'resolved', winner_id: null, loser_id: null, duration_seconds: 120 }],
+    });
+
+    const result = baseResult({ outcome: 'draw', attacker_final_health: 80, defender_final_health: 100, duration_seconds: 120 });
+    const response = await postResolve(app, result, sign(result));
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.result).toBe('draw');
+  });
+
   it('marks a suspiciously fast decisive result pending_review and grants no Influence/Control (Alpha security mode)', async () => {
     db.query
       .mockResolvedValueOnce({ rows: [ATTACKER] })

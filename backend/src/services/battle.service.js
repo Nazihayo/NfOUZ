@@ -241,11 +241,11 @@ async function createChallenge(attackerId, defenderId) {
   // DUPLICATE_CHALLENGE).
   return db.withTransaction(async (client) => {
     await battleRepo.lockPlayersForChallenge([attackerId, defenderId], client);
-    return createChallengeLocked(attackerId, defenderId, attacker, client);
+    return createChallengeLocked(attackerId, defenderId, attacker, defender, client);
   });
 }
 
-async function createChallengeLocked(attackerId, defenderId, attacker, client) {
+async function createChallengeLocked(attackerId, defenderId, attacker, defender, client) {
   // Lazy lifecycle cleanup: a stale battle of either player (no result
   // can arrive any more, or a reconnect deadline passed) is ended first,
   // so it cannot block a new challenge forever (utils/battleLifecycle.js).
@@ -296,6 +296,9 @@ async function createChallengeLocked(attackerId, defenderId, attacker, client) {
     hostAuthoritySecret: null,
     matchNonce,
     rulesVersion: env.COMBAT_RULES_VERSION,
+    // D11 + B1: both players' stored max health, fixed for this battle.
+    attackerMaxHealth: attacker.max_health ?? null,
+    defenderMaxHealth: defender.max_health ?? null,
   }, client);
 
   return battle;
@@ -471,7 +474,9 @@ function isPlainObject(value) {
  * granting Influence/Control. See this file's header comment and
  * 015_battle_pending_review.sql.
  */
-function evaluateSuspicion({ durationSeconds, attackerHealth, defenderHealth }) {
+function evaluateSuspicion({
+  durationSeconds, attackerHealth, defenderHealth, attackerMaxHealth = null, defenderMaxHealth = null,
+}) {
   const reasons = [];
 
   if (durationSeconds < env.RESULT_SUSPICIOUS_MIN_DURATION_SECONDS) {
@@ -480,10 +485,21 @@ function evaluateSuspicion({ durationSeconds, attackerHealth, defenderHealth }) 
   if (durationSeconds >= env.RESULT_SUSPICIOUS_DURATION_SECONDS) {
     reasons.push(`duration_seconds (${durationSeconds}) is within the suspicious range just under the hard timeout bound.`);
   }
-  if (attackerHealth >= env.RESULT_SUSPICIOUS_HEALTH_THRESHOLD) {
+  // B1 (owner decision 3): each final health against that player's own
+  // stored max health from the battle row. Battles created before migration
+  // 023 have no stored value and keep the general threshold.
+  if (Number.isInteger(attackerMaxHealth)) {
+    if (attackerHealth > attackerMaxHealth) {
+      reasons.push(`attacker_final_health (${attackerHealth}) exceeds the attacker's stored max health (${attackerMaxHealth}).`);
+    }
+  } else if (attackerHealth >= env.RESULT_SUSPICIOUS_HEALTH_THRESHOLD) {
     reasons.push(`attacker_final_health (${attackerHealth}) exceeds every approved class's MaxHealth.`);
   }
-  if (defenderHealth >= env.RESULT_SUSPICIOUS_HEALTH_THRESHOLD) {
+  if (Number.isInteger(defenderMaxHealth)) {
+    if (defenderHealth > defenderMaxHealth) {
+      reasons.push(`defender_final_health (${defenderHealth}) exceeds the defender's stored max health (${defenderMaxHealth}).`);
+    }
+  } else if (defenderHealth >= env.RESULT_SUSPICIOUS_HEALTH_THRESHOLD) {
     reasons.push(`defender_final_health (${defenderHealth}) exceeds every approved class's MaxHealth.`);
   }
 
@@ -626,7 +642,13 @@ async function resolveBattle(battleId, callerId, { result, signature }) {
   // --- Alpha security mode (Sprint 6 final gameplay-completion pass): a
   // fully valid, signed result can still be provisional — see
   // evaluateSuspicion's doc comment and this file's header comment. ---
-  const suspicion = evaluateSuspicion({ durationSeconds: roundedDuration, attackerHealth, defenderHealth });
+  const suspicion = evaluateSuspicion({
+    durationSeconds: roundedDuration,
+    attackerHealth,
+    defenderHealth,
+    attackerMaxHealth: battle.attacker_max_health,
+    defenderMaxHealth: battle.defender_max_health,
+  });
   const resolvedStatus = suspicion.suspicious ? 'pending_review' : 'resolved';
 
   let questWinnerId = null;

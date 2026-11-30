@@ -37,8 +37,8 @@ Statuses (see `CLAUDE.md` → Verification): VERIFIED, PARTIAL, FAILED, BLOCKED.
 |---|---|---|
 | D1 | No player markers visible on either map (owner's screenshots, 2026-11-02) | **Root cause confirmed 2026-11-03:** the markers were person-sized (about 2 units) while the MainMap camera is about 700 units away, so they drew under one pixel. Scene view showed the marker standing on the ground, at its map position, tiny next to the buildings (owner's screenshot); the terrain hypothesis is ruled out. Fix `c8dcec1`: both marker roots scaled x20 in Unity (the tap collider scales with them). Regression test `backend/tests/unity/mapMarkers.test.js` fails on the old prefabs. Verified 2026-11-03: both devices see both markers |
 | D2 | No complete two-device battle yet | First attempt 2026-11-04 failed on D8; second attempt 2026-11-05 failed on D12 (E3, E4) and D11 (E5). Step-by-step retest and evidence E1–E7: `FIRST_BATTLE_CHECKLIST.md` |
-| D11 | At time end the host and the client compute different results; a player can win with no recorded damage | **Mechanism shown by code and data, runtime values not logged:** `BattleManager.InitializeCombatant` takes the local player's real max health from `PlayerSession`, but the opponent's from the class base table. `aya3` is a Scout with stored 100/100 (base is 80), `miran` a Scout with 80/80. Host (phone): `miran` 80/80 = 100%, `aya3` 100/80 = 125%, so `aya3` wins. Client (Editor): `aya3` 100/100 = 100%, `miran` 80/80 = 100%, so Overtime. Both match the logs. Reproduction: this battle. Not fixed. **Owner decision 2026-11-26 (council v4, decision 2):** the server supplies both players' stored max health and `BattleManager` uses it instead of the class table; old accounts are corrected to the GDD class values. Fixed together with B1 |
-| B1 | A client (not only the host) can claim any health above 0 and any known class in `RPC_SetProfile`, and the host uses the claimed class for the opponent's max health; the server flags only health of 160 or more for anyone | **Found by reading the code (council v4 report 03, director spot-check), not reproduced with a modified client:** `NetworkPlayerController.cs` `RPC_SetProfile` rejects only health of 0 or less; `BattleManager.cs` sets the opponent's max health from the declared class; `env.js` holds the single 160 threshold. Separate from D9 (host trust). **Owner decision 2026-11-26 (decision 3):** the host rejects health above the server-supplied max, and the server checks each final health against that player's stored value. Not fixed yet |
+| D11 | At time end the host and the client compute different results; a player can win with no recorded damage | **Mechanism shown by code and data, runtime values not logged:** `BattleManager.InitializeCombatant` takes the local player's real max health from `PlayerSession`, but the opponent's from the class base table. `aya3` is a Scout with stored 100/100 (base is 80), `miran` a Scout with 80/80. Host (phone): `miran` 80/80 = 100%, `aya3` 100/80 = 125%, so `aya3` wins. Client (Editor): `aya3` 100/100 = 100%, `miran` 80/80 = 100%, so Overtime. Both match the logs. Reproduction: this battle. Not fixed. **Owner decision 2026-11-26 (council v4, decision 2):** the server supplies both players' stored max health and `BattleManager` uses it instead of the class table; old accounts are corrected to the GDD class values. Fixed together with B1. **Server part committed 2026-11-30, tests only (see "D11 + B1 server part" below); Unity part not written, so D11 is not fixed on the devices yet** |
+| B1 | A client (not only the host) can claim any health above 0 and any known class in `RPC_SetProfile`, and the host uses the claimed class for the opponent's max health; the server flags only health of 160 or more for anyone | **Found by reading the code (council v4 report 03, director spot-check), not reproduced with a modified client:** `NetworkPlayerController.cs` `RPC_SetProfile` rejects only health of 0 or less; `BattleManager.cs` sets the opponent's max health from the declared class; `env.js` holds the single 160 threshold. Separate from D9 (host trust). **Owner decision 2026-11-26 (decision 3):** the host rejects health above the server-supplied max, and the server checks each final health against that player's stored value. **Server check committed 2026-11-30 (pending_review above the stored value); the host-side rejection in `RPC_SetProfile` is Unity work, not written yet** |
 | D12 | In the battle nothing moved on either device and no damage happened (owner's report, 2026-11-05) | **Root cause not established; no log records input or spawns.** On the host, 3 attack attempts were rejected: `Basic attack ... 12,00m > 2,2m` and Pulse Arc out of range twice, so at least one device's button input reached the host, and the avatars were still 12 m apart 73 s into the match. The log does not say which device sent them. Not yet checked: both avatars present, input authority, `MoveX`/`MoveZ` values. Next step: observe them in the Editor Inspector during a battle |
 | D8 | Editor client stuck on "connecting" in Battle; `FieldAccessException` for `Fusion.NetworkBehaviour:InvokeRpc` and `:Ptr` (`NetworkPlayerController.Spawned`, line 235, then every tick) | **Cause supported by evidence, fix not tried:** both fields are `internal` in `Fusion.Runtime.dll`, and `Nfouz.Runtime` is not in its `InternalsVisibleTo` list. Weaved `Fusion.Unity.dll` (`allowUnsafeCode: true`) carries `UnverifiableCode` and `SkipVerification`; weaved `Nfouz.Runtime.dll` (`allowUnsafeCode: false`) has neither. `Assets/_Project/Scripts/Nfouz.Runtime.asmdef` is the only weaved assembly here with it off. The Player setting is on, but an asmdef has its own flag. Ruled out: all Fusion assemblies and references are 2.0.13; `Nfouz.Runtime` is in `AssembliesToWeave`. Phone (IL2CPP) logged 0 of these errors. **Fix applied (owner approved 2026-11-04):** `allowUnsafeCode: true` in that asmdef, no Library deletion. After it, weaved `Nfouz.Runtime.dll` carries `UnverifiableCode` and `SkipVerification`; batchmode EditMode 386/386, PlayMode 9/9, backend 493/493. These tests did not show the error before the fix either. **Fix verified 2026-11-05 in a two-client battle (Editor `7627607`):** 0 `FieldAccessException` in `Editor.log` after joining the room (about 34,000 in the first battle), and the Editor went through Countdown into Battle. Regression guard in `backend/tests/unity/networking.test.js` |
 | D9 | A battle gets a result while one player is frozen | **Confirmed in code and data, design decision open:** `resolveBattle` accepts the host's signed result and needs nothing from the other player. Host Mode Alpha documents this as a limitation. Not changed. Owner decision 2026-11-04: accepted for Alpha (Host Mode limit); fixed by dedicated servers in Beta; no prize competitions before. |
@@ -221,3 +221,34 @@ Items 3-5 of the same review. Tests: `backend/tests/securityHardening.test.js`.
   writes NULL, response carries the derived secret).
   `tests/contract/db/challengeResponse.dbtest.js` updated but BLOCKED here
   (needs a database). Not yet run: a two-device battle reaching `resolve`.
+
+## D11 + B1 server part (2026-11-30): tests VERIFIED in the cloud; Unity part not written
+
+Owner decisions 2 and 3 (council v4). Council v4 §7.1 says no new cloud C#
+on top of uncompiled C#, and `BattleVisualSetup.cs` (2026-11-14) is still
+UNCOMPILED, so only the server half is done.
+
+- **Migration `023_battle_max_health.sql`** (not yet applied to the laptop
+  database: run `npm run migrate`): new nullable `battles.attacker_max_health`
+  and `defender_max_health`; and every account whose `max_health` differs from
+  its class base Health (Scout 80, Ranger 100, Titan 140) is corrected, with
+  current health capped. Known effect: `aya3` (Scout stored 100/100) becomes
+  80/80. Not reversible by a down migration.
+- **Battle session:** `createChallenge` stores both players' `max_health` on
+  the battle; `POST /battle/challenge`, `GET /battle/{id}` and the
+  accept/decline answer return `attacker_max_health` and `defender_max_health`
+  (null for older battles). The Unity DTOs do not read them yet (contract
+  allowlist entry says so).
+- **B1 check:** `resolveBattle` holds a result as `pending_review` (no
+  Influence/Control) when a final health is above that player's stored max
+  health. Battles created before 023 keep the general 160 check.
+- **Evidence:** `npm test` 38 suites / 521 tests passed (cloud). New:
+  `battle.resolve.test.js` (B1 held and not held), `battle.test.js` (INSERT
+  carries 80/140 and the response has both fields),
+  `maxHealthMigration.test.js` (migration class table equals
+  `CLASS_BASE_STATS`). Not run: the migration on a real database, a battle.
+- **Next, Unity (after the laptop compiles the earlier batch):** add both
+  fields to `BattleSessionData` and `ChallengeAnswerData`; `BattleManager`
+  uses them instead of the class table (D11); the host rejects a profile
+  health above the server value in `RPC_SetProfile` (B1); then E5 on two
+  devices.

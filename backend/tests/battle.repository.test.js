@@ -58,7 +58,7 @@ describe('battle.repository — createBattle (room creation)', () => {
     expect(sql).toMatch(/'in_progress'/);
     expect(params).toEqual([
       'b-1', 'a-1', 'd-1', 'battle_b-1', 1.1, 2.2, new Date('2026-01-01T00:01:30Z'),
-      'a-1', 'secret-hex', 'nonce-hex', '6.1.0',
+      'a-1', 'secret-hex', 'nonce-hex', '6.1.0', null, null,
     ]);
     expect(result).toEqual(row);
   });

@@ -59,6 +59,8 @@ const ATTACKER = {
   player_id: '0a000000-0000-4000-8000-00000000000a',
   username: 'attacker_1',
   firebase_uid: 'fb-attacker',
+  class_type: 'Scout',
+  max_health: 80,
   last_lat: 52.5978,
   last_lng: 9.0854,
   // The range check uses stored locations reported within the online threshold.
@@ -69,6 +71,8 @@ const DEFENDER = {
   player_id: '0d000000-0000-4000-8000-00000000000d',
   username: 'defender_1',
   firebase_uid: 'fb-defender',
+  class_type: 'Titan',
+  max_health: 140,
   last_lat: 52.5979,
   last_lng: 9.0855, // ~13m from ATTACKER — within the 20m challenge range
   last_location_at: new Date().toISOString(),
@@ -171,6 +175,12 @@ describe('Battle routes (Sprint 5 — Photon Multiplayer Foundation)', () => {
       // host_authority_secret); the host gets the value derived from
       // BATTLE_SECRET_KEY, battle_id and match_nonce.
       expect(insertParams[8]).toBeNull();
+      // D11 + B1: both players' stored max health are kept on the battle
+      // (params 12 and 13) and returned to the host.
+      expect(insertParams[11]).toBe(80);
+      expect(insertParams[12]).toBe(140);
+      expect(response.body.data).toHaveProperty('attacker_max_health');
+      expect(response.body.data).toHaveProperty('defender_max_health');
       const env = require('../src/config/env');
       const { deriveSecret } = require('../src/utils/battleResultSignature');
       expect(response.body.data.host_authority_secret)

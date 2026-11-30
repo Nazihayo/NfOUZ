@@ -165,6 +165,7 @@ describe('challenge answer endpoints (HTTP)', () => {
     expect(res.body.data).toEqual({
       battle_id: BATTLE, attacker_id: A, defender_id: B, status: 'in_progress', challenge_state: 'accepted',
       photon_room_name: `battle_${BATTLE}`, session_expires_at: undefined,
+      attacker_max_health: null, defender_max_health: null,
     });
     expect(JSON.stringify(res.body)).not.toMatch(/TOP-SECRET|NONCE|host_authority_secret|match_nonce/);
   });
