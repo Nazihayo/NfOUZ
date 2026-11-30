@@ -264,3 +264,63 @@ removes the namespaced API this code uses (`admin.credential`,
 `firebase-admin`, so they pass while login and FCM would break. Tried in the
 cloud and reverted. Do it as its own change (modular `firebase-admin/app`,
 `/auth`, `/messaging` imports), with a login and push test on the laptop.
+
+## Adversarial security pass (2026-11-30): findings
+
+A second review, this time trying to break the backend as an attacker (code
+read only; no live server, no database here). Scope: `backend/`. Most of the
+hardening held. One concrete new bug fixed; the rest are recorded for a
+decision.
+
+### Fixed now
+- **S1 — Username impersonation by letter case (migration 024, test
+  `usernameUniqueness.test.js`).** `players.username` was `UNIQUE` but
+  case-sensitive, while registration dedups on `lower(username)`. So the
+  "no look-alike usernames" rule rested only on the app check, which has a
+  check-then-insert race: two concurrent registrations of `Admin` and
+  `admin` both pass the app check and both pass the case-sensitive UNIQUE,
+  giving two look-alike accounts (impersonation). Fix: a UNIQUE index on
+  `lower(username)`. Not run against a real database; migration 024 fails if
+  the table already holds a case-collision (surfaces it instead of hiding
+  it). UNCOMPILED/averified against Postgres.
+
+### Recorded, need an owner decision (not fixed)
+- **S2 — Host can fabricate a win without playing (the Host Mode core
+  limit, wider than D9/D11/B1).** The attacker is always the Photon host and
+  holds the only signing secret, so once a defender merely *accepts* a
+  challenge, the attacker can submit a signed `attacker_win` with plausible
+  numbers and take +15 Influence and 120-minute Control, even with no real
+  fight. Nothing checks that real time passed: `duration_seconds` is a
+  claimed number and a win can be posted ~1 s after acceptance (only
+  `issued_at` must be recent, and the suspicious-fast floor is just 2 s).
+  D9 covers "a result while one player is frozen"; D11/B1 cover health
+  claims. The farming angle — pick nearby strangers, get an accept, bank
+  Influence/Control — is the same Host Mode trust the owner accepted for
+  Alpha (no prize competitions before dedicated servers). Flagged so the
+  decision is explicit: either keep it and gate what Control/Influence is
+  worth in Alpha, or add a minimum wall-clock check
+  (`now - accepted_at >= duration_seconds - skew`) as a cheap partial brake.
+- **S3 — Sybil via anonymous Firebase auth.** `verifyFirebaseToken` accepts
+  any valid token from the project, including anonymous sign-in if it is
+  enabled. All per-player limits (the new `PLAYER_REQUESTS_PER_MINUTE`, the
+  per-route limiters, rescue/day caps) key on the Firebase uid, so an
+  attacker who can mint uids cheaply bypasses them and can register many
+  accounts. Decision needed: disable anonymous auth for the project, or
+  require `email_verified` in the middleware, or accept it for Alpha.
+- **S4 — Legacy battles keep the 160 health check.** Battles created before
+  migration 023 have null stored max health, so B1 falls back to the general
+  160 threshold; a Scout (real max 80) could claim up to 159 on such a
+  battle without being held for review. Self-clears once old in-progress
+  battles end; no action needed if 023 is applied before real players.
+
+### Looked at and found solid
+Player ownership is always resolved from the verified token, never the body
+(player/friend/inventory/sos). SQL is parameterized and ids are UUID-checked
+before they reach Postgres. Rescue guard-battle outcome is server-rolled and
+never trusts the client; the guard token is single-use. Credits/control
+economy has caps and idempotency. SOS has an ownership/eligibility gate
+(no IDOR). Friend accept enforces request direction. Location has a 300 km/h
+anti-spoof and coarse-grids far players. Battle resolve verifies signature,
+participants, nonce, event_seq replay, expiry, and outcome/health
+contradictions. GPS spoofing to stand next to a victim remains inherent to
+any location game and is bounded, not eliminated, by the speed check.
