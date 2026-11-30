@@ -3,6 +3,7 @@
 const { verifyIdToken } = require('../config/firebase');
 const { error: errorEnvelope } = require('../utils/responseEnvelope');
 const logger = require('../utils/logger');
+const { playerRequestLimiter } = require('./playerRequestLimit.middleware');
 
 /**
  * Verifies the Firebase ID token on every protected request and attaches
@@ -26,10 +27,9 @@ async function verifyFirebaseToken(req, res, next) {
     return res.status(401).json(errorEnvelope('INVALID_TOKEN', 'Empty bearer token.'));
   }
 
+  let decodedToken;
   try {
-    const decodedToken = await verifyIdToken(idToken);
-    req.firebaseUid = decodedToken.uid;
-    next();
+    decodedToken = await verifyIdToken(idToken);
   } catch (err) {
     logger.warn('Firebase token verification failed', {
       requestId: req.requestId,
@@ -37,6 +37,9 @@ async function verifyFirebaseToken(req, res, next) {
     });
     return res.status(401).json(errorEnvelope('INVALID_TOKEN', 'Token verification failed.'));
   }
+
+  req.firebaseUid = decodedToken.uid;
+  return playerRequestLimiter(req, res, next);
 }
 
 module.exports = { verifyFirebaseToken };

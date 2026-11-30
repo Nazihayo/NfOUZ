@@ -7,6 +7,28 @@ const logger = require('../utils/logger');
 let initialized = false;
 
 /**
+ * Service-account key when FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY
+ * are both set (laptop); otherwise Application Default Credentials (Cloud
+ * Run's service identity, or GOOGLE_APPLICATION_CREDENTIALS). Exactly one
+ * of the two set is a configuration mistake and fails fast.
+ */
+function buildCredential(config = env) {
+  const hasEmail = Boolean(config.FIREBASE_CLIENT_EMAIL);
+  const hasKey = Boolean(config.FIREBASE_PRIVATE_KEY);
+  if (hasEmail !== hasKey) {
+    throw new Error('Set both FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY, or neither (Application Default Credentials).');
+  }
+  if (hasEmail) {
+    return admin.credential.cert({
+      projectId: config.FIREBASE_PROJECT_ID,
+      clientEmail: config.FIREBASE_CLIENT_EMAIL,
+      privateKey: config.FIREBASE_PRIVATE_KEY,
+    });
+  }
+  return admin.credential.applicationDefault();
+}
+
+/**
  * Initializes the Firebase Admin SDK exactly once per process.
  * Safe to call multiple times — subsequent calls are no-ops.
  */
@@ -22,11 +44,8 @@ function initializeFirebase() {
 
   try {
     admin.initializeApp({
-      credential: admin.credential.cert({
-        projectId: env.FIREBASE_PROJECT_ID,
-        clientEmail: env.FIREBASE_CLIENT_EMAIL,
-        privateKey: env.FIREBASE_PRIVATE_KEY,
-      }),
+      credential: buildCredential(),
+      projectId: env.FIREBASE_PROJECT_ID,
     });
     initialized = true;
     logger.info('Firebase Admin SDK initialized', { projectId: env.FIREBASE_PROJECT_ID });
@@ -58,4 +77,4 @@ async function verifyIdToken(idToken) {
   return admin.auth().verifyIdToken(idToken);
 }
 
-module.exports = { admin, initializeFirebase, checkFirebaseReady, verifyIdToken };
+module.exports = { admin, initializeFirebase, checkFirebaseReady, verifyIdToken, buildCredential };

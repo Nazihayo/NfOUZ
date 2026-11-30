@@ -54,16 +54,31 @@ const env = {
   FIREBASE_PROJECT_ID: IS_TEST
     ? optional('FIREBASE_PROJECT_ID', 'nfouz-test')
     : required('FIREBASE_PROJECT_ID'),
+  // Service-account key: set both, or neither. With neither, firebase.js
+  // uses Application Default Credentials (on Cloud Run, the service's own
+  // identity), so no private key has to be stored anywhere.
   FIREBASE_CLIENT_EMAIL: IS_TEST
     ? optional('FIREBASE_CLIENT_EMAIL', 'test@nfouz-test.iam.gserviceaccount.com')
-    : required('FIREBASE_CLIENT_EMAIL'),
+    : optional('FIREBASE_CLIENT_EMAIL', ''),
   FIREBASE_PRIVATE_KEY: IS_TEST
     ? optional('FIREBASE_PRIVATE_KEY', '-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n')
-    : required('FIREBASE_PRIVATE_KEY').replace(/\\n/g, '\n'),
+    : optional('FIREBASE_PRIVATE_KEY', '').replace(/\\n/g, '\n'),
 
-  CORS_ALLOWED_ORIGINS: optional('CORS_ALLOWED_ORIGINS', '*')
+  // Browser origins only; the Unity app is not a browser and is not
+  // affected. Production with the variable unset allows no origin.
+  CORS_ALLOWED_ORIGINS: optional('CORS_ALLOWED_ORIGINS', NODE_ENV === 'production' ? '' : '*')
     .split(',')
-    .map((origin) => origin.trim()),
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+
+  // Number of reverse proxies in front of the app (Cloud Run: 1), for
+  // Express 'trust proxy'. 0 = trust none, so X-Forwarded-For cannot be
+  // spoofed when there is no proxy.
+  TRUST_PROXY_HOPS: toInt(process.env.TRUST_PROXY_HOPS, 0),
+
+  // Per-player ceiling on all authenticated requests, on top of the
+  // per-route limiters (rateLimit.middleware.js). In-memory, so per instance.
+  PLAYER_REQUESTS_PER_MINUTE: toInt(process.env.PLAYER_REQUESTS_PER_MINUTE, 300),
 
   // Sprint 4 — Nearby Players System: configurable radius/result limits
   // and the recency window used to decide "online" for nearby purposes

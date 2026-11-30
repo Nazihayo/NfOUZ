@@ -171,3 +171,31 @@ From the Well-Architected security review (code read, not a penetration test).
   (`firebase-admin` 13 is a major version), and a TLS database connection.
 - Pre-existing, not changed: `npm run lint` fails because there is no
   `eslint.config.js` for ESLint 9.
+
+## Backend security fixes, part 2 (2026-11-30): tests VERIFIED in the cloud, not run on the laptop or a server
+
+Items 3-5 of the same review. Tests: `backend/tests/securityHardening.test.js`.
+
+- **Firebase credentials:** `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY`
+  are now optional as a pair. Both set: the service-account key, as before
+  (laptop `.env` unchanged). Neither: Application Default Credentials, so on
+  Cloud Run the service's own identity is used and no key is stored. Only one
+  set: startup fails. Side effect to know: with neither set and no ADC
+  available, startup no longer fails; ID-token checks still work (they need
+  only the project ID), but FCM sends fail at send time.
+- **CORS:** with `NODE_ENV=production` and `CORS_ALLOWED_ORIGINS` unset, no
+  browser origin is allowed (was `*`). Development default stays `*`. The
+  Unity app is not a browser and is not affected.
+- **trust proxy:** new `TRUST_PROXY_HOPS` (default 0 = trust none; Cloud Run 1),
+  so `req.ip` is the client behind a proxy and `X-Forwarded-For` cannot be
+  spoofed without one.
+- **Per-player ceiling:** every authenticated request now also counts against
+  `PLAYER_REQUESTS_PER_MINUTE` (default 300) per Firebase uid, applied inside
+  `verifyFirebaseToken` after the token is verified. Covers routes that had no
+  limiter (`/auth/register`, `resolve`, rescue, inventory, quests, friends,
+  devices). In-memory, so per instance. No per-IP limit was added: many
+  players can share one carrier IP.
+- **Evidence:** `npm test` 37 suites / 511 tests passed (cloud, Node 22);
+  production config smoke test in the cloud (ADC init, CORS `[]`, trust 0,
+  half-set key rejected). Not yet run: a normal play session on the laptop to
+  confirm no legitimate request reaches 300/min.
