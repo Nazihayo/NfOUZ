@@ -252,3 +252,15 @@ UNCOMPILED, so only the server half is done.
   uses them instead of the class table (D11); the host rejects a profile
   health above the server value in `RPC_SetProfile` (B1); then E5 on two
   devices.
+
+## Remaining `npm audit` advisories (2026-11-30): left on purpose
+
+The 8 moderate advisories are all `uuid` < 11.1.1 ("missing buffer bounds
+check in v3/v5/v6 when buf is provided") inside `firebase-admin` 13's Google
+Cloud libraries. Those libraries call only `uuid.v4`, so the flaw is not
+reachable from this backend. The fix, `firebase-admin` 14, needs Node 22 and
+removes the namespaced API this code uses (`admin.credential`,
+`admin.auth()`, `admin.messaging()`, `admin.apps`); the unit tests mock
+`firebase-admin`, so they pass while login and FCM would break. Tried in the
+cloud and reverted. Do it as its own change (modular `firebase-admin/app`,
+`/auth`, `/messaging` imports), with a login and push test on the laptop.
