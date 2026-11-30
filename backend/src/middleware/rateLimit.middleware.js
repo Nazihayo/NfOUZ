@@ -1,6 +1,7 @@
 'use strict';
 
 const rateLimit = require('express-rate-limit');
+const env = require('../config/env');
 
 /**
  * Rate limiters keyed on the authenticated player's Firebase uid rather
@@ -94,7 +95,18 @@ const challengeResponseLimiter = rateLimit({
   message: standardEnvelope('RATE_LIMITED', 'Too many challenge answers. Try again shortly.'),
 });
 
+// /health is the one unauthenticated route, so this limiter keys on the
+// client IP (req.ip, which honours the configured 'trust proxy' hop count).
+const healthLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: env.HEALTH_REQUESTS_PER_MINUTE,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: standardEnvelope('RATE_LIMITED', 'Too many health checks. Try again shortly.'),
+});
+
 module.exports = {
+  healthLimiter,
   incomingChallengeLimiter,
   challengeResponseLimiter,
   locationUpdateLimiter,

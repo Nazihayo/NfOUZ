@@ -324,3 +324,62 @@ anti-spoof and coarse-grids far players. Battle resolve verifies signature,
 participants, nonce, event_seq replay, expiry, and outcome/health
 contradictions. GPS spoofing to stand next to a victim remains inherent to
 any location game and is bounded, not eliminated, by the speed check.
+
+## External-attacker security pass (2026-11-30): findings
+
+A third review, from the viewpoint of an outside hacker breaching the system
+(not a player cheating). Code read only; no live server here. Scope:
+`backend/`.
+
+### The real perimeter (most important, by design — not a code bug)
+Every protected route trusts a Firebase ID token. The Firebase **client API
+key is public** (it ships in the app), and Google's Identity Toolkit
+sign-up/sign-in endpoints are callable by anyone with it. So "authenticated"
+here means "anyone on the internet who called Firebase sign-up", not "a
+vetted user". The backend enforces **no App Check and no email_verified**, so
+an attacker self-provisions valid tokens and reaches every authenticated
+endpoint. Everything below assumes the attacker already holds a token.
+Decision needed (infra, not code): enable Firebase **App Check** (ties tokens
+to the real app binary — the strongest single control here), require
+`email_verified`, and disable anonymous sign-in. Same root as S3 (Sybil).
+
+### Fixed now
+- **H1 — Unauthenticated /health DoS and recon.** `/health` was the one route
+  with no auth and no rate limit, and it ran a real DB round trip
+  (`SELECT 1`) plus a Firebase check on **every** call. A flood turned
+  straight into connection-pool load (pool max 10) and could starve real
+  traffic; the body also disclosed uptime and which dependency was down. Fix:
+  the dependency snapshot is cached for `HEALTH_CHECK_CACHE_SECONDS` (5s;
+  probes within the window touch neither DB nor Firebase), and a per-IP
+  limiter (`HEALTH_REQUESTS_PER_MINUTE`, 60) sits in front. Tests:
+  `healthHardening.test.js`. Not run against a real server.
+
+### Recorded, need a decision (not fixed)
+- **H2 — Rate limits are per-instance and in-memory.** Every limiter (the new
+  per-player and per-IP ones included) uses express-rate-limit's default
+  memory store. On Cloud Run with N instances an attacker's allowance is
+  multiplied by N, and every limit resets on deploy/restart. For real abuse
+  resistance the limiters need a shared store (e.g. Redis/Memorystore) once
+  more than one instance runs. Fine for a single-instance Alpha.
+- **H3 — ID-token revocation not checked.** `verifyIdToken(idToken)` runs
+  without `checkRevoked: true`, so a stolen or post-ban token stays valid
+  until it expires (up to ~1 hour). `checkRevoked` adds a Firebase lookup per
+  request; decide whether to pay it (at least on sensitive routes) or accept
+  the 1-hour window for Alpha.
+- **H4 — No request/socket timeout.** `app.listen` sets no `server.timeout`
+  or `headersTimeout`, so a slow-loris client can hold a connection (and,
+  behind it, resources) open. Set a timeout once the backend faces the
+  public internet.
+
+### Looked at and found solid (external-attacker angle)
+No SQL injection: every query is parameterized, and the only interpolated SQL
+fragments are server-side constants (`NEW_INFLUENCE_SQL`, the rank CASE built
+from frozen `RANK_TIERS`) or a column name chosen from a fixed ternary on a
+server-derived `side` — never request data. No SSRF: the backend makes no
+request to a client-supplied URL (FCM goes to Google only). Logs carry no
+tokens, request bodies, secrets or FCM tokens; FCM error codes are
+sanitized. The error handler returns a generic 500 with no stack or internals.
+The API is Bearer-token, not cookie, so CSRF does not apply; CORS is closed in
+production. Request body capped at 1 MB. Signature comparison is timing-safe.
+Secrets are not committed and `.gitignore` covers them; the DB secret can now
+be kept out of env via ADC and the battle secret is derived, not stored.

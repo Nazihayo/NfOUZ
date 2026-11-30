@@ -47,6 +47,14 @@ const env = {
   PORT: toInt(process.env.PORT, 3000),
   LOG_LEVEL: optional('LOG_LEVEL', 'info'),
 
+  // /health is unauthenticated and hits the database on each call. Caching
+  // the dependency snapshot for a few seconds keeps a flood of probes from
+  // exhausting the connection pool. 0 disables the cache (used under test so
+  // each case sees its own mocked result).
+  HEALTH_CHECK_CACHE_SECONDS: IS_TEST ? 0 : toInt(process.env.HEALTH_CHECK_CACHE_SECONDS, 5),
+  // Per-IP ceiling on /health (defense in depth on top of the cache).
+  HEALTH_REQUESTS_PER_MINUTE: toInt(process.env.HEALTH_REQUESTS_PER_MINUTE, 60),
+
   DATABASE_URL: IS_TEST
     ? optional('DATABASE_URL', 'postgres://nfouz:nfouz_pass@localhost:5432/nfouz_db_test')
     : required('DATABASE_URL'),

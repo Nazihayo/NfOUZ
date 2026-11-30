@@ -27,6 +27,7 @@ jest.mock('../src/middleware/rateLimit.middleware', () => {
     battleChallengeLimiter: passThrough,
     friendRequestLimiter: passThrough,
     sosCreateLimiter: passThrough,
+    healthLimiter: passThrough,
     incomingChallengeLimiter: passThrough,
     challengeResponseLimiter: passThrough,
   };
