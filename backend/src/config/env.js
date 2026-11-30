@@ -43,6 +43,11 @@ const env = {
     ? optional('DATABASE_URL', 'postgres://nfouz:nfouz_pass@localhost:5432/nfouz_db_test')
     : required('DATABASE_URL'),
   DATABASE_SSL: toBool(process.env.DATABASE_SSL, false),
+  // PEM of the CA that signed the database's server certificate, for
+  // providers with a private CA (e.g. Cloud SQL server CA). Literal \n
+  // sequences are converted, as for FIREBASE_PRIVATE_KEY. Unset means the
+  // Node.js default trust store. The certificate is always verified.
+  DATABASE_SSL_CA: optional('DATABASE_SSL_CA', '').replace(/\\n/g, '\n'),
   DATABASE_POOL_MAX: toInt(process.env.DATABASE_POOL_MAX, 10),
 
   // Firebase is optional under test so unit tests can run without real credentials.

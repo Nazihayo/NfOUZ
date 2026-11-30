@@ -17,7 +17,7 @@ jest.mock('pg', () => {
   };
 });
 
-const { query, checkConnection, shutdown } = require('../src/config/database');
+const { query, checkConnection, shutdown, buildSslOptions } = require('../src/config/database');
 
 describe('database config', () => {
   beforeEach(() => {
@@ -55,5 +55,20 @@ describe('database config', () => {
     await shutdown();
 
     expect(mockEnd).toHaveBeenCalledTimes(1);
+  });
+
+  describe('buildSslOptions()', () => {
+    it('disables TLS when DATABASE_SSL is off', () => {
+      expect(buildSslOptions({ DATABASE_SSL: false, DATABASE_SSL_CA: '' })).toBe(false);
+    });
+
+    it('verifies the server certificate when DATABASE_SSL is on', () => {
+      expect(buildSslOptions({ DATABASE_SSL: true, DATABASE_SSL_CA: '' })).toEqual({ rejectUnauthorized: true });
+    });
+
+    it('passes DATABASE_SSL_CA through and still verifies', () => {
+      const ca = '-----BEGIN CERTIFICATE-----\nX\n-----END CERTIFICATE-----\n';
+      expect(buildSslOptions({ DATABASE_SSL: true, DATABASE_SSL_CA: ca })).toEqual({ rejectUnauthorized: true, ca });
+    });
   });
 });

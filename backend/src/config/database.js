@@ -10,9 +10,21 @@ const logger = require('../utils/logger');
  * no controller or service ever opens its own connection.
  */
 
+/**
+ * TLS options for the pool. With DATABASE_SSL on, the server certificate is
+ * always verified (never rejectUnauthorized: false, which would let anyone
+ * on the network path read and change database traffic).
+ */
+function buildSslOptions(config = env) {
+  if (!config.DATABASE_SSL) return false;
+  const ssl = { rejectUnauthorized: true };
+  if (config.DATABASE_SSL_CA) ssl.ca = config.DATABASE_SSL_CA;
+  return ssl;
+}
+
 const pool = new Pool({
   connectionString: env.DATABASE_URL,
-  ssl: env.DATABASE_SSL ? { rejectUnauthorized: false } : false,
+  ssl: buildSslOptions(),
   max: env.DATABASE_POOL_MAX,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,
@@ -83,4 +95,4 @@ async function shutdown() {
   await pool.end();
 }
 
-module.exports = { pool, query, checkConnection, shutdown, withTransaction };
+module.exports = { pool, query, checkConnection, shutdown, withTransaction, buildSslOptions };

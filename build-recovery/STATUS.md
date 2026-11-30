@@ -147,3 +147,27 @@ battle has been played; then check frame rate on the Galaxy A16 before
 keeping it, and add a scene check in `backend/tests/unity/` once Unity has
 saved the scene. New test `editorCode.test.js`: any C# file using
 `UnityEditor` must be editor-only (fails on a misplaced copy of this tool).
+
+## Backend security fixes (2026-11-30): tests VERIFIED in the cloud, not run against a real database or Firebase
+
+From the Well-Architected security review (code read, not a penetration test).
+
+- **Database TLS:** with `DATABASE_SSL=true` the pool used
+  `rejectUnauthorized: false`, so the server certificate was not checked and
+  anyone on the network path could read or change database traffic
+  (`src/config/database.js`). It now always verifies; a private CA (e.g. Cloud
+  SQL) goes in the new optional `DATABASE_SSL_CA` (PEM, literal `\n`). Local
+  `DATABASE_SSL=false` is unchanged. A database whose certificate is not
+  trusted will now refuse to connect instead of connecting silently.
+  Tests: `buildSslOptions()` in `tests/database.test.js`.
+- **Dependencies:** `firebase-admin` 12 → 13.10.0 and `uuid` 9 → 11.1.1.
+  `npm audit --omit=dev` went from 10 (1 high: `node-forge` RSA signature
+  verification, via `firebase-admin`) to 8 moderate, 0 high. The 8 left are
+  `uuid` < 11.1.1 inside `firebase-admin` 13's Google Cloud libraries; their
+  fix is `firebase-admin` ≥ 14.4, which needs Node 22 (the Dockerfile and
+  `engines` say Node 20), so it is not taken here.
+- **Evidence:** `npm test` 36 suites / 501 tests passed in the cloud (Node 22).
+  Not yet run: login and FCM against the real Firebase project on the laptop
+  (`firebase-admin` 13 is a major version), and a TLS database connection.
+- Pre-existing, not changed: `npm run lint` fails because there is no
+  `eslint.config.js` for ESLint 9.
